@@ -1,5 +1,5 @@
 // Integration over real HTTP with an in-memory database; each test gets a fresh app (and rate limiter).
-import { describe, test, expect, beforeEach, afterEach } from 'vitest';
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -37,6 +37,18 @@ describe('rate limit', () => {
       field: null,
       message: 'Demasiados intentos. Esperá un minuto e intentá de nuevo.',
     });
+  });
+});
+
+describe('rate limit window', () => {
+  afterEach(() => vi.useRealTimers());
+  test('after the window passes the same IP is let through again (400, not 429)', async () => {
+    // Only Date is faked so real sockets and timers keep working.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    for (let i = 1; i <= 20; i++) await post({ email: 'bad', password: 'x' });
+    expect((await post({ email: 'bad', password: 'x' })).status).toBe(429);
+    vi.advanceTimersByTime(60_001);
+    expect((await post({ email: 'bad', password: 'x' })).status).toBe(400);
   });
 });
 
