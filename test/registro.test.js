@@ -1,9 +1,13 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { openDb } = require('../src/db');
 const { createApp } = require('../src/app');
 const { validateRegistration } = require('../src/validation');
+const { hashPassword, verifyPassword } = require('../src/passwords');
 
 let server, base, db;
 beforeEach(async () => {
@@ -90,9 +94,82 @@ describe('POST /api/registro', () => {
   });
 });
 
+describe('POST /api/registro validation over HTTP', () => {
+  const EMAIL_DOMAIN = { error: 'email_domain', field: 'email', message: 'Solo se aceptan mails @facultad.example.' };
+  it.each([
+    ['7-char password', { email: 'ana@facultad.example', password: '1234567' }, 400,
+      { error: 'password_short', field: 'password', message: 'La contraseña debe tener al menos 8 caracteres.' }],
+    ['129-char password', { email: 'ana@facultad.example', password: 'a'.repeat(129) }, 400,
+      { error: 'password_long', field: 'password', message: 'La contraseña no puede superar los 128 caracteres.' }],
+    ['empty password', { email: 'ana@facultad.example', password: '' }, 400,
+      { error: 'password_required', field: 'password', message: 'Ingresá una contraseña.' }],
+    ['empty email', { email: '', password: 'password1' }, 400,
+      { error: 'email_required', field: 'email', message: 'Ingresá tu mail.' }],
+    ['non-ascii local part', { email: 'josé@facultad.example', password: 'password1' }, 400, EMAIL_DOMAIN],
+    ['subdomain', { email: 'ana@sub.facultad.example', password: 'password1' }, 400, EMAIL_DOMAIN],
+    ['domain suffix', { email: 'ana@facultad.example.com', password: 'password1' }, 400, EMAIL_DOMAIN],
+    ['array body', [], 400, { error: 'email_required', field: 'email', message: 'Ingresá tu mail.' }],
+    ['non-string email', { email: 123, password: 'password1' }, 400,
+      { error: 'email_required', field: 'email', message: 'Ingresá tu mail.' }],
+  ])('%s', async (_n, body, status, expected) => {
+    const res = await post(body);
+    expect(res.status).toBe(status);
+    expect(await res.json()).toEqual(expected);
+  });
+
+  it('accepts a 128-char password', async () => {
+    const res = await post({ email: 'ana@facultad.example', password: 'a'.repeat(128) });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ id: 1, email: 'ana@facultad.example', role: 'estudiante' });
+  });
+
+  it('resolves a concurrent same-mail race to one 201 and one 409', async () => {
+    const body = { email: 'race@facultad.example', password: 'password1' };
+    const results = await Promise.all([post(body), post(body)]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    const loser = results.find((r) => r.status === 409);
+    expect(await loser.json()).toEqual({ error: 'email_duplicate', field: 'email', message: 'Ese mail ya está registrado.' });
+    expect(db.prepare('SELECT COUNT(*) n FROM users').get().n).toBe(1);
+  });
+
+  it('lets attempts through again once the rate window expires', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      for (let i = 0; i < 20; i++) await post({ email: 'x', password: 'y' });
+      expect((await post({ email: 'x', password: 'y' })).status).toBe(429);
+      vi.advanceTimersByTime(60_001);
+      expect((await post({ email: 'x', password: 'y' })).status).toBe(400);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('passwords', () => {
+  it('verifies the right password and rejects wrong or malformed ones', async () => {
+    const stored = await hashPassword('password1');
+    expect(await verifyPassword('password1', stored)).toBe(true);
+    expect(await verifyPassword('password2', stored)).toBe(false);
+    expect(await verifyPassword('password1', 'garbage')).toBe(false);
+  });
+});
+
 describe('startup data', () => {
   it('seeds 11 salas once', () => {
     expect(db.prepare('SELECT COUNT(*) n FROM salas').get().n).toBe(11);
     expect(db.prepare('SELECT COUNT(*) n FROM salas WHERE activa = 0').get().n).toBe(2);
+  });
+
+  it('does not re-seed salas when the same file is opened twice', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'registro-db-'));
+    const file = path.join(dir, 'app.db');
+    try {
+      openDb(file).close();
+      const again = openDb(file);
+      expect(again.prepare('SELECT COUNT(*) n FROM salas').get().n).toBe(11);
+      again.close();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

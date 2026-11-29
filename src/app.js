@@ -1,23 +1,11 @@
-const crypto = require('node:crypto');
 const path = require('node:path');
-const { promisify } = require('node:util');
 const express = require('express');
-const { validateRegistration, REJECTIONS } = require('./validation');
+const { validateRegistration } = require('./validation');
+const { reject } = require('./rejections');
+const { hashPassword } = require('./passwords');
 
-const scrypt = promisify(crypto.scrypt);
 const RATE_LIMIT = 20;
 const RATE_WINDOW_MS = 60_000;
-
-async function hashPassword(password) {
-  const salt = crypto.randomBytes(16);
-  const hash = await scrypt(password, salt, 64);
-  return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
-}
-
-const reject = (res, code) => {
-  const { status, field, message } = REJECTIONS[code];
-  return res.status(status).json({ error: code, field, message });
-};
 
 function createRateLimiter(limit, windowMs) {
   const hits = new Map();
@@ -27,11 +15,7 @@ function createRateLimiter(limit, windowMs) {
     const recent = (hits.get(ip) || []).filter((t) => now - t < windowMs);
     if (recent.length >= limit) {
       hits.set(ip, recent);
-      return res.status(429).json({
-        error: 'rate_limited',
-        field: null,
-        message: 'Demasiados intentos. Esperá un minuto e intentá de nuevo.',
-      });
+      return reject(res, 'rate_limited');
     }
     recent.push(now);
     hits.set(ip, recent);
@@ -41,6 +25,9 @@ function createRateLimiter(limit, windowMs) {
     next();
   };
 }
+
+// node:sqlite exposes the SQLite extended result code (2067 = SQLITE_CONSTRAINT_UNIQUE).
+const isUniqueViolation = (err) => err && (err.errcode === 2067 || err.errcode === 1555);
 
 function createApp(db) {
   const app = express();
@@ -64,7 +51,7 @@ function createApp(db) {
           return res.status(201).json({ id: Number(id), email, role: 'estudiante' });
         } catch (err) {
           // A concurrent request won the unique index between the check and the insert.
-          if (/UNIQUE/i.test(String(err.message))) return reject(res, 'email_duplicate');
+          if (isUniqueViolation(err)) return reject(res, 'email_duplicate');
           throw err;
         }
       } catch (err) {
@@ -80,12 +67,12 @@ function createApp(db) {
     const status = err.status >= 400 && err.status < 500 ? err.status : 500;
     if (status === 500) {
       console.error(err);
-      return res.status(500).json({ error: 'server_error', field: null, message: 'Error interno.' });
+      return reject(res, 'server_error');
     }
-    res.status(status).json({ error: 'bad_request', field: null, message: 'La solicitud no es válida.' });
+    reject(res, 'bad_request', status);
   });
 
   return app;
 }
 
-module.exports = { createApp, hashPassword };
+module.exports = { createApp };
