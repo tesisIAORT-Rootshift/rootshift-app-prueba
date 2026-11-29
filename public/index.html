@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Registro - Reservas de salas</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #1a1a1a; }
+    main { max-width: 26rem; margin: 2rem auto; padding: 1.5rem; background: #fff; border-radius: 8px; }
+    h1 { font-size: 1.5rem; margin-top: 0; }
+    label { display: block; margin-top: 1rem; font-weight: 600; }
+    input { width: 100%; box-sizing: border-box; padding: .6rem; margin-top: .25rem; font-size: 1rem; border: 1px solid #555; border-radius: 4px; }
+    .hint { font-size: .875rem; color: #444; margin: .25rem 0 0; }
+    button { margin-top: 1.5rem; width: 100%; padding: .75rem; font-size: 1rem; background: #0b57d0; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }
+    button:disabled { background: #6b7a99; cursor: not-allowed; }
+    :focus-visible { outline: 3px solid #ffb300; outline-offset: 2px; }
+    .error { color: #a30000; margin: .25rem 0 0; font-size: .9rem; }
+    .ok { color: #0b6b2e; font-weight: 600; }
+    .alert { margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Crear cuenta</h1>
+    <form id="form" novalidate>
+      <label for="email">Mail institucional</label>
+      <input id="email" name="email" type="email" autocomplete="email" required aria-describedby="email-hint email-error">
+      <p id="email-hint" class="hint">Solo mails @facultad.example.</p>
+      <p id="email-error" class="error" role="alert"></p>
+
+      <label for="password">Contraseña</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" required aria-describedby="password-hint password-error">
+      <p id="password-hint" class="hint">Al menos 8 caracteres.</p>
+      <p id="password-error" class="error" role="alert"></p>
+
+      <button type="submit" id="submit">Registrarme</button>
+      <p id="status" class="alert" role="status"></p>
+    </form>
+  </main>
+  <script src="registro.js"></script>
+</body>
+</html>
