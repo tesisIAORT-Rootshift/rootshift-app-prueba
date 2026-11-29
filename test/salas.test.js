@@ -5,6 +5,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { openDb } = require('../src/db');
 const { createApp } = require('../src/app');
+const { listActive } = require('../src/salas');
 
 let server, base, db;
 
@@ -88,7 +89,7 @@ test('una sala desactivada no aparece aunque cumpla los filtros', async () => {
   assert.ok(!names(body).includes('Sala Yerupajá'));
 });
 
-for (const qs of ['?equipamiento=ninguno', '?equipamiento=PIZARRA', '?equipamiento=pizarra&equipamiento=pantalla', '?equipamiento=1%3D1']) {
+for (const qs of ['?equipamiento=ninguno', '?equipamiento=PIZARRA', '?equipamiento=pizarra&equipamiento=pantalla', '?equipamiento=1%3D1', '?equipamiento=constructor']) {
   test(`equipamiento inválido ${qs} responde 400`, async () => {
     const { status, body } = await get(qs);
     assert.equal(status, 400);
@@ -136,4 +137,8 @@ test('el seed es idempotente al reabrir la base', () => {
   assert.equal(count(again), n);
   again.close();
   fs.rmSync(dir, { recursive: true });
+});
+
+test('listActive rechaza un equipamiento heredado del prototipo', () => {
+  assert.throws(() => listActive(db, { capacidadMin: null, equipamiento: 'constructor' }), /unknown equipment filter/);
 });

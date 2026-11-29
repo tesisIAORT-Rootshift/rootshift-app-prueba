@@ -88,3 +88,33 @@ test('una respuesta vieja que llega tarde no pisa la más reciente', async () =>
   assert.equal(els.results.children.length, 1);
   assert.equal(els.empty.hidden, true);
 });
+
+test('un rechazo viejo que llega tarde no pisa la respuesta más reciente', async () => {
+  const pending = [];
+  const rejects = [];
+  const els = boot(() => new Promise((res, rej) => { pending.push(res); rejects.push(rej); }));
+  els.form.handlers.submit({ preventDefault() {} });
+  pending[1]({ ok: true, status: 200, json: async () => ({ salas: [{ nombre: 'Nueva', capacidad: 4 }] }) });
+  await settle();
+  rejects[0](new Error('down'));
+  await settle();
+  assert.equal(els.results.children.length, 1);
+  assert.equal(els['filter-error'].textContent, '');
+});
+
+test('un 200 con field pero sin salas no marca aria-invalid', async () => {
+  const els = boot(() => reply(200, { field: 'capacidadMin' }));
+  await settle();
+  assert.equal(els.capacidadMin.attrs['aria-invalid'], undefined);
+  assert.equal(els.capacidadMin.focused, false);
+});
+
+test('salas.html contiene los ids que usa salas.js y capacidadMin tiene min=1 sin max', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../public/salas.html'), 'utf8');
+  for (const id of ['form', 'capacidadMin', 'equipamiento', 'filter-error', 'summary', 'results', 'empty']) {
+    assert.match(html, new RegExp(`id="${id}"`), `missing #${id}`);
+  }
+  const input = html.match(/<input[^>]*id="capacidadMin"[^>]*>/)[0];
+  assert.match(input, /\smin="1"/);
+  assert.doesNotMatch(input, /\smax=/);
+});
