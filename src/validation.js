@@ -35,4 +35,4 @@ function validatePassword(raw) {
   return { ok: true, value: raw };
 }
 
-module.exports = { validateEmail, validatePassword, MSG };
+module.exports = { validateEmail, validatePassword, fail, MSG };

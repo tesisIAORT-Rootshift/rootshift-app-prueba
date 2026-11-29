@@ -1,5 +1,6 @@
 const { DatabaseSync } = require('node:sqlite');
 const { ROLES } = require('./roles');
+const { MIN_CAPACITY, MAX_CAPACITY } = require('./salas');
 
 const roleList = Object.values(ROLES).map((r) => `'${r}'`).join(', ');
 
@@ -39,7 +40,7 @@ function openDb(file) {
     CREATE TABLE IF NOT EXISTS salas (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       nombre TEXT NOT NULL UNIQUE,
-      capacidad INTEGER NOT NULL CHECK (capacidad BETWEEN 2 AND 12),
+      capacidad INTEGER NOT NULL CHECK (capacidad BETWEEN ${MIN_CAPACITY} AND ${MAX_CAPACITY}),
       pizarra INTEGER NOT NULL DEFAULT 0 CHECK (pizarra IN (0, 1)),
       pantalla INTEGER NOT NULL DEFAULT 0 CHECK (pantalla IN (0, 1)),
       activa INTEGER NOT NULL DEFAULT 1 CHECK (activa IN (0, 1))

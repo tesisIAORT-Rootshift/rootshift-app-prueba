@@ -1,13 +1,16 @@
-const EQUIPAMIENTO = Object.freeze(['pizarra', 'pantalla']);
+const { fail } = require('./validation');
+
 const MIN_CAPACITY = 2;
 const MAX_CAPACITY = 12;
 
+// Filter value -> column; the only place a filter value reaches SQL.
+const EQUIPMENT_COLUMN = Object.freeze({ pizarra: 'pizarra', pantalla: 'pantalla' });
+const EQUIPAMIENTO = Object.freeze(Object.keys(EQUIPMENT_COLUMN));
+
 const MSG = {
-  capacidad: `La capacidad mínima debe ser un número entero entre ${MIN_CAPACITY} y ${MAX_CAPACITY}.`,
+  capacidad: 'La capacidad mínima debe ser un número entero, 0 o mayor.',
   equipamiento: 'El equipamiento debe ser "pizarra" o "pantalla".',
 };
-
-const fail = (error, field, message) => ({ ok: false, error, field, message });
 
 // An absent or empty param means "no filter"; anything else must be valid.
 function parseFilters(query) {
@@ -16,7 +19,7 @@ function parseFilters(query) {
 
   if (capacidadMin !== undefined && capacidadMin !== '') {
     const n = typeof capacidadMin === 'string' && /^\d{1,3}$/.test(capacidadMin) ? Number(capacidadMin) : NaN;
-    if (!Number.isInteger(n) || n < MIN_CAPACITY || n > MAX_CAPACITY) {
+    if (!Number.isInteger(n)) {
       return fail('capacidad_invalida', 'capacidadMin', MSG.capacidad);
     }
     filters.capacidadMin = n;
@@ -39,7 +42,10 @@ function listActive(db, { capacidadMin, equipamiento }) {
     where.push('capacidad >= ?');
     params.push(capacidadMin);
   }
-  if (equipamiento !== null) where.push(`${equipamiento} = 1`); // value is whitelisted by parseFilters
+  if (equipamiento !== null) {
+    if (!Object.hasOwn(EQUIPMENT_COLUMN, equipamiento)) throw new Error(`unknown equipment filter: ${equipamiento}`);
+    where.push(`${EQUIPMENT_COLUMN[equipamiento]} = 1`);
+  }
   const rows = db
     .prepare(`SELECT id, nombre, capacidad, pizarra, pantalla FROM salas WHERE ${where.join(' AND ')} ORDER BY nombre`)
     .all(...params);
@@ -52,4 +58,4 @@ function listActive(db, { capacidadMin, equipamiento }) {
   }));
 }
 
-module.exports = { parseFilters, listActive, EQUIPAMIENTO };
+module.exports = { parseFilters, listActive, EQUIPAMIENTO, MIN_CAPACITY, MAX_CAPACITY };

@@ -96,11 +96,26 @@ for (const qs of ['?equipamiento=ninguno', '?equipamiento=PIZARRA', '?equipamien
   });
 }
 
-for (const qs of ['?capacidadMin=abc', '?capacidadMin=1.5', '?capacidadMin=-1', '?capacidadMin=13']) {
+for (const qs of ['?capacidadMin=abc', '?capacidadMin=1.5', '?capacidadMin=-1', '?capacidadMin=1&capacidadMin=2', '?capacidadMin=1234']) {
   test(`capacidadMin inválida ${qs} responde 400`, async () => {
     const { status, body } = await get(qs);
     assert.equal(status, 400);
     assert.equal(body.field, 'capacidadMin');
+  });
+}
+
+test('capacidad mínima 13 que ninguna sala cumple responde 200 vacío', async () => {
+  const { status, body } = await get('?capacidadMin=13');
+  assert.equal(status, 200);
+  assert.deepEqual(body.salas, []);
+});
+
+for (const qs of ['?capacidadMin=0', '?capacidadMin=1']) {
+  test(`capacidad mínima ${qs} equivale a sin filtro`, async () => {
+    const all = await get();
+    const { status, body } = await get(qs);
+    assert.equal(status, 200);
+    assert.equal(body.salas.length, all.body.salas.length);
   });
 }
 

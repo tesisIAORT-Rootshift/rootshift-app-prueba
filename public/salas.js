@@ -13,6 +13,12 @@ function equipmentText(s) {
   return 'Sin equipamiento';
 }
 
+function clearResults() {
+  results.replaceChildren();
+  empty.hidden = true;
+  summary.textContent = '';
+}
+
 function render(salas) {
   results.replaceChildren(
     ...salas.map((s) => {
@@ -30,7 +36,16 @@ function render(salas) {
     salas.length === 0 ? 'Sin salas que coincidan.' : salas.length === 1 ? '1 sala encontrada.' : `${salas.length} salas encontradas.`;
 }
 
+function showError(message) {
+  clearResults();
+  errorEl.textContent = message;
+}
+
+// Only the latest request may touch the page; older responses are dropped.
+let latest = 0;
+
 async function load() {
+  const mine = ++latest;
   errorEl.textContent = '';
   capInput.removeAttribute('aria-invalid');
   const params = new URLSearchParams();
@@ -39,14 +54,16 @@ async function load() {
   try {
     const res = await fetch(`/api/salas?${params}`);
     const data = await res.json().catch(() => ({}));
-    if (res.ok) return render(data.salas);
-    errorEl.textContent = data.message || 'No pudimos cargar las salas. Intentá de nuevo.';
-    if (data.field === 'capacidadMin') {
+    if (mine !== latest) return;
+    if (res.ok && Array.isArray(data.salas)) return render(data.salas);
+    showError(data.message || 'No pudimos cargar las salas. Intentá de nuevo.');
+    if (!res.ok && data.field === 'capacidadMin') {
       capInput.setAttribute('aria-invalid', 'true');
       capInput.focus();
     }
   } catch {
-    errorEl.textContent = 'No pudimos conectar con el servidor. Intentá de nuevo.';
+    if (mine !== latest) return;
+    showError('No pudimos conectar con el servidor. Intentá de nuevo.');
   }
 }
 
