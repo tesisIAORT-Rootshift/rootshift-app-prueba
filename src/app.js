@@ -4,6 +4,7 @@ const { validateEmail, validatePassword, MSG } = require('./validation');
 const { hashPassword } = require('./password');
 const { rateLimit } = require('./rate-limit');
 const { DEFAULT_ROLE } = require('./roles');
+const { parseFilters, listActive } = require('./salas');
 
 // SQLITE_CONSTRAINT_UNIQUE, raised by the unique index on users.email.
 const SQLITE_CONSTRAINT_UNIQUE = 2067;
@@ -36,6 +37,12 @@ function createApp(db, { rateLimit: limits } = {}) {
       }
       throw err;
     }
+  });
+
+  app.get('/api/salas', (req, res) => {
+    const f = parseFilters(req.query);
+    if (!f.ok) return res.status(400).json({ error: f.error, field: f.field, message: f.message });
+    return res.json({ salas: listActive(db, f.value) });
   });
 
   // JSON errors (malformed body, oversize, unexpected) fail closed with no account created.

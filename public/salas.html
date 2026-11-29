@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Salas disponibles - Reservas de salas</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #1a1a1a; }
+    main { max-width: 40rem; margin: 2rem auto; padding: 1.5rem; background: #fff; border-radius: 8px; }
+    h1 { font-size: 1.5rem; margin-top: 0; }
+    .filters { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; border: 0; padding: 0; margin: 0; }
+    label { display: block; font-weight: 600; }
+    input, select { display: block; box-sizing: border-box; padding: .6rem; margin-top: .25rem; font-size: 1rem; border: 1px solid #555; border-radius: 4px; min-width: 10rem; background: #fff; color: inherit; }
+    button { padding: .7rem 1.2rem; font-size: 1rem; background: #0b57d0; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }
+    :focus-visible { outline: 3px solid #ffb300; outline-offset: 2px; }
+    .error { color: #a30000; margin: .5rem 0 0; }
+    #summary { margin: 1.5rem 0 .5rem; font-weight: 600; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { border: 1px solid #c4c7cc; border-radius: 6px; padding: .75rem 1rem; margin-top: .5rem; }
+    li h2 { font-size: 1.05rem; margin: 0 0 .25rem; }
+    li p { margin: 0; color: #333; }
+    .empty { margin-top: .5rem; padding: 1rem; border: 1px dashed #555; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Salas disponibles</h1>
+    <form id="form" novalidate>
+      <div class="filters">
+        <div>
+          <label for="capacidadMin">Capacidad mínima</label>
+          <input id="capacidadMin" name="capacidadMin" type="number" inputmode="numeric" min="2" max="12" step="1" aria-describedby="filter-error">
+        </div>
+        <div>
+          <label for="equipamiento">Equipamiento</label>
+          <select id="equipamiento" name="equipamiento" aria-describedby="filter-error">
+            <option value="">Cualquiera</option>
+            <option value="pizarra">Pizarra</option>
+            <option value="pantalla">Pantalla</option>
+          </select>
+        </div>
+        <button type="submit">Filtrar</button>
+      </div>
+      <p id="filter-error" class="error" role="alert"></p>
+    </form>
+    <p id="summary" role="status" aria-live="polite"></p>
+    <ul id="results" aria-label="Salas"></ul>
+    <p id="empty" class="empty" hidden>Sin salas que coincidan con los filtros elegidos.</p>
+  </main>
+  <script src="salas.js"></script>
+</body>
+</html>
