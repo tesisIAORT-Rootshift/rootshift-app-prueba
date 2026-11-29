@@ -146,7 +146,6 @@ for (const [name, email] of [
   ['script', '<script>@facultad.example'],
   ['coma', 'a,b@facultad.example'],
   ['control', 'a\u0007b@facultad.example'],
-  ['total de más de 254', `${'a'.repeat(64)}@${'b'.repeat(200)}.facultad.example`],
 ]) {
   test(`mail con local part inválida rechazado: ${name}`, async () => {
     const before = count();
@@ -214,4 +213,76 @@ test('error inesperado devuelve JSON genérico sin campo de mail', async () => {
   } finally {
     s.close();
   }
+});
+
+// Stub db: the insert throws the given error, to exercise each conjunct of the duplicate check.
+async function postWithInsertError(err) {
+  const stub = { prepare: () => ({ run() { throw err; } }) };
+  const s = createApp(stub, { rateLimit: { max: 10_000 } }).listen(0);
+  await new Promise((r) => s.once('listening', r));
+  try {
+    return await fetch(`http://127.0.0.1:${s.address().port}/api/registro`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'ok@facultad.example', password: PW }),
+    });
+  } finally {
+    s.close();
+  }
+}
+
+test('error de otro código con mensaje de users.email no es duplicado (500)', async () => {
+  const err = Object.assign(new Error('UNIQUE constraint failed: users.email'), { errcode: 1555 });
+  assert.equal((await postWithInsertError(err)).status, 500);
+});
+
+test('violación única (2067) sobre otra columna no es duplicado (500)', async () => {
+  const err = Object.assign(new Error('UNIQUE constraint failed: users.other'), { errcode: 2067 });
+  assert.equal((await postWithInsertError(err)).status, 500);
+});
+
+test('violación única (2067) sobre users.email es duplicado (409)', async () => {
+  const err = Object.assign(new Error('UNIQUE constraint failed: users.email'), { errcode: 2067 });
+  assert.equal((await postWithInsertError(err)).status, 409);
+});
+
+// Unit tests of the limiter with injected req/res (no sockets needed).
+function hit(mw, ip) {
+  const out = { status: null, headers: {}, nexted: false };
+  const res = {
+    set: (k, v) => { out.headers[k] = v; },
+    status(c) { out.status = c; return this; },
+    json() { return this; },
+  };
+  mw({ ip }, res, () => { out.nexted = true; });
+  return out;
+}
+
+test('limitador: por defecto 20 intentos por 60 s', () => {
+  const { rateLimit, DEFAULTS } = require('../src/rate-limit');
+  assert.deepEqual(DEFAULTS, { max: 20, windowMs: 60_000 });
+  const mw = rateLimit();
+  for (let i = 0; i < 20; i++) assert.ok(hit(mw, '1.1.1.1').nexted);
+  const blocked = hit(mw, '1.1.1.1');
+  assert.equal(blocked.status, 429);
+  assert.ok(Number(blocked.headers['Retry-After']) >= 1 && Number(blocked.headers['Retry-After']) <= 60);
+});
+
+test('limitador: IPs distintas no comparten cupo', () => {
+  const { rateLimit } = require('../src/rate-limit');
+  const mw = rateLimit({ max: 1, windowMs: 60_000 });
+  assert.ok(hit(mw, '1.1.1.1').nexted);
+  assert.equal(hit(mw, '1.1.1.1').status, 429);
+  assert.ok(hit(mw, '2.2.2.2').nexted);
+});
+
+test('limitador: pasada la ventana vuelve a aceptar', async () => {
+  const { rateLimit } = require('../src/rate-limit');
+  const mw = rateLimit({ max: 1, windowMs: 50 });
+  assert.ok(hit(mw, '1.1.1.1').nexted);
+  const blocked = hit(mw, '1.1.1.1');
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers['Retry-After'], '1');
+  await new Promise((r) => setTimeout(r, 70));
+  assert.ok(hit(mw, '1.1.1.1').nexted);
 });

@@ -1,12 +1,20 @@
 // Dependency-free fixed-window limiter keyed by client IP (in-memory, per process).
-function rateLimit({ max = 20, windowMs = 60_000 } = {}) {
+const DEFAULTS = { max: 20, windowMs: 60_000 };
+
+function rateLimit({ max = DEFAULTS.max, windowMs = DEFAULTS.windowMs } = {}) {
   const hits = new Map();
+  let nextSweep = 0;
   return (req, res, next) => {
     const now = Date.now();
-    for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k);
+    // Sweep expired entries at most once per window, not on every request.
+    if (now >= nextSweep) {
+      for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k);
+      nextSweep = now + windowMs;
+    }
     const key = req.ip || 'unknown';
     let entry = hits.get(key);
-    if (!entry) {
+    // An entry can expire between sweeps; start a fresh window for it.
+    if (!entry || entry.resetAt <= now) {
       entry = { count: 0, resetAt: now + windowMs };
       hits.set(key, entry);
     }
@@ -23,4 +31,4 @@ function rateLimit({ max = 20, windowMs = 60_000 } = {}) {
   };
 }
 
-module.exports = { rateLimit };
+module.exports = { rateLimit, DEFAULTS };

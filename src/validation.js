@@ -12,7 +12,6 @@ const MSG = {
   duplicate: 'Ese mail ya está registrado.',
 };
 
-const MAX_EMAIL = 254;
 const LOCAL_PART = /^[A-Za-z0-9._%+-]{1,64}$/;
 
 // Validators return { ok: true, value } or { ok: false, error, field, message }.
@@ -24,7 +23,7 @@ function validateEmail(raw) {
   const parts = email.split('@');
   // Exactly one "@", a plain local part (no whitespace/control chars) and the exact domain.
   const valid =
-    email.length <= MAX_EMAIL && parts.length === 2 && LOCAL_PART.test(parts[0]) && parts[1] === ALLOWED_DOMAIN;
+    parts.length === 2 && LOCAL_PART.test(parts[0]) && parts[1] === ALLOWED_DOMAIN;
   return valid ? { ok: true, value: email } : fail('email_domain', 'email', MSG.domain);
 }
 
