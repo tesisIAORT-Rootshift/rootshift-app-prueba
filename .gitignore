@@ -15,3 +15,8 @@ sources/*
 !sources/kept/
 api/_calls-index.json
 .vercel
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+data/
