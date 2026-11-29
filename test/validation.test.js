@@ -26,3 +26,13 @@ describe('validateRegistration', () => {
     expect(run('a@gmail.com', '')).toMatchObject({ error: 'email_domain' });
   });
 });
+
+describe('validation messages', () => {
+  test('exact strings', () => {
+    expect(validateRegistration({})).toMatchObject({ message: 'Ingresá tu mail.' });
+    expect(run('a@gmail.com')).toMatchObject({ message: 'Solo se aceptan mails @facultad.example.' });
+    expect(run('a@facultad.example', '')).toMatchObject({ message: 'Ingresá una contraseña.' });
+    expect(run('a@facultad.example', 'a'.repeat(7))).toMatchObject({ message: 'La contraseña debe tener al menos 8 caracteres.' });
+    expect(run('a@facultad.example', 'a'.repeat(129))).toMatchObject({ message: 'La contraseña no puede superar los 128 caracteres.' });
+  });
+});

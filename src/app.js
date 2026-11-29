@@ -5,18 +5,25 @@ const { hashPassword } = require('./password');
 
 const WINDOW_MS = 60_000;
 const MAX_ATTEMPTS = 20;
+const MAX_TRACKED_IPS = 10_000;
+const STUDENT_ROLE = 'estudiante';
 
 const reject = (res, status, error, field, message) => res.status(status).json({ error, field, message });
 
-// Fixed-window counter per IP; entries are dropped once their window ends.
+// Fixed-window counter per IP. Expired entries are dropped when read, and the map is capped
+// (oldest entry out) so a flood of distinct IPs cannot grow it without bound.
 function rateLimiter() {
   const hits = new Map();
   return (req, res, next) => {
     const now = Date.now();
-    for (const [ip, h] of hits) if (now - h.start >= WINDOW_MS) hits.delete(ip);
-    const h = hits.get(req.ip) ?? { start: now, count: 0 };
+    let h = hits.get(req.ip);
+    if (!h || now - h.start >= WINDOW_MS) {
+      hits.delete(req.ip);
+      if (hits.size >= MAX_TRACKED_IPS) hits.delete(hits.keys().next().value);
+      h = { start: now, count: 0 };
+      hits.set(req.ip, h);
+    }
     h.count += 1;
-    hits.set(req.ip, h);
     if (h.count > MAX_ATTEMPTS) {
       return reject(res, 429, 'rate_limited', null, 'Demasiados intentos. Esperá un minuto e intentá de nuevo.');
     }
@@ -40,8 +47,8 @@ function createApp(db) {
       const hash = await hashPassword(v.password);
       try {
         // The role is fixed here: nothing in the request can choose it.
-        const { lastInsertRowid } = insertUser.run(v.email, hash, 'estudiante');
-        return res.status(201).json({ id: Number(lastInsertRowid), email: v.email, role: 'estudiante' });
+        const { lastInsertRowid } = insertUser.run(v.email, hash, STUDENT_ROLE);
+        return res.status(201).json({ id: Number(lastInsertRowid), email: v.email, role: STUDENT_ROLE });
       } catch (err) {
         // A concurrent request may have won the race on the unique index.
         if (/UNIQUE/i.test(err.message)) return duplicate(res);
