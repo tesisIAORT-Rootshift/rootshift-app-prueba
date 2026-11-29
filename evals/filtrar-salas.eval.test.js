@@ -1,28 +1,53 @@
 // Evals ejecutables de 03-us-filtrar-salas (SALAS-2 · Filtrar salas activas).
 // Eval del GT: 06-ev-filtrar-salas (ground-truth/06-eval-suite/ev-filtrar-salas.md) · runner: vitest
 // Una prueba por escenario de aceptación (FIL-01 … FIL-05) + invariantes (FIL-06, FIL-07).
-// Caja negra: la app real (`node src/server.js`) con sus datos iniciales; la respuesta de la API se compara
-// contra lo que dice la base (qué salas existen, cuáles están activas), no contra una lista fija.
+// Caja negra: la app real (`node src/server.js`) con sus datos iniciales y una base nueva, solo por HTTP (y jsdom en FIL-05).
+// Contrato, datos iniciales y textos exactos: "Reference shapes" de 03-us-filtrar-salas. Las listas esperadas salen
+// de esos datos iniciales fijos; los mensajes se comparan con igualdad estricta.
 import { describe, test, expect, beforeAll, afterAll } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { startApp } from './support/app-server.js';
 
-let app;
-let salas; // verdad de la base: todas las salas, activas o no
-beforeAll(async () => {
-  app = await startApp();
-  salas = app.query('SELECT nombre, capacidad, pizarra, pantalla, activa FROM salas');
+// Datos iniciales fijos (03-us-filtrar-salas › Reference shapes › Datos iniciales): nombre, capacidad, pizarra, pantalla, activa.
+const SEED = [
+  ['Sala Aconcagua', 4, 1, 0, 1],
+  ['Sala Bermejo', 4, 0, 1, 1],
+  ['Sala Cerro Torre', 5, 1, 1, 1],
+  ['Sala Domuyo', 5, 0, 0, 1],
+  ['Sala Fitz Roy', 6, 1, 0, 1],
+  ['Sala Llullaillaco', 6, 0, 1, 1],
+  ['Sala Mercedario', 8, 1, 1, 1],
+  ['Sala Ojos del Salado', 10, 0, 0, 1],
+  ['Sala Tronador', 12, 0, 1, 1],
+  ['Sala Vinicunca', 8, 1, 1, 0],
+  ['Sala Yerupajá', 12, 1, 0, 0],
+].map(([nombre, capacidad, pizarra, pantalla, activa]) => ({ nombre, capacidad, pizarra, pantalla, activa }));
+
+// Textos exactos (03-us-filtrar-salas › Reference shapes › Mensajes).
+const MSG = Object.freeze({
+  equipamiento: 'El equipamiento debe ser "pizarra" o "pantalla".',
+  vacio: 'Sin salas que coincidan con los filtros elegidos.',
 });
-afterAll(async () => { await app.stop(); });
+
+const ordenar = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const nombres = (rows) => rows.map((s) => s.nombre).sort(ordenar);
+const esperadas = (pred) => nombres(SEED.filter((s) => s.activa === 1 && pred(s)));
+
+// Una sola instancia para las 7 pruebas. Si no arranca, cada prueba falla con ese error (no quedan "skipped"),
+// así el reporte cuenta los 7 escenarios como fallados y no como no ejecutados.
+let app;
+let arranque;
+beforeAll(async () => { try { app = await startApp(); } catch (e) { arranque = e; } });
+afterAll(async () => { if (app) await app.stop(); });
+const conApp = () => { if (arranque) throw arranque; return app; };
 
 const listar = async (qs = '') => {
+  conApp();
   const res = await fetch(`${app.base}/api/salas${qs}`);
   let body = {};
   try { body = await res.json(); } catch {}
   return { status: res.status, body };
 };
-const nombres = (rows) => rows.map((s) => s.nombre).sort();
-const activas = (pred = () => true) => nombres(salas.filter((s) => s.activa === 1 && pred(s)));
 const ok = (r) => {
   expect(r.status).toBe(200);
   expect(Array.isArray(r.body.salas)).toBe(true);
@@ -30,50 +55,46 @@ const ok = (r) => {
 };
 
 describe('03-us-filtrar-salas', () => {
-  test('FIL-01 · Listar solo activas: sin filtros se ven todas las activas y ninguna desactivada', async () => {
-    const desactivadas = nombres(salas.filter((s) => s.activa === 0));
-    expect(desactivadas.length, 'precondición: los datos iniciales traen al menos una sala desactivada').toBeGreaterThan(0);
+  test('FIL-01 · Listar solo activas: sin filtros se ven exactamente las 9 activas y ninguna desactivada', async () => {
+    // Precondición: la base arrancó con exactamente los datos iniciales del GT.
+    const base = conApp().query('SELECT nombre, capacidad, pizarra, pantalla, activa FROM salas');
+    expect([...base].sort((a, b) => ordenar(a.nombre, b.nombre)), 'datos iniciales = lista fija del GT').toEqual(SEED);
     const vistas = ok(await listar());
-    expect(vistas).toEqual(activas());
-    for (const n of desactivadas) expect(vistas).not.toContain(n);
+    expect(vistas).toEqual(esperadas(() => true));
+    expect(vistas).toHaveLength(9);
+    for (const n of ['Sala Vinicunca', 'Sala Yerupajá']) expect(vistas).not.toContain(n);
+    // Forma de cada sala del contrato: { id, nombre, capacidad, pizarra, pantalla } con booleanos.
+    const fitz = (await listar()).body.salas.find((s) => s.nombre === 'Sala Fitz Roy');
+    expect(fitz).toMatchObject({ nombre: 'Sala Fitz Roy', capacidad: 6, pizarra: true, pantalla: false });
+    expect(Number.isInteger(fitz.id)).toBe(true);
   });
 
   test('FIL-02 · Capacidad mínima 6: solo salas de 6 o más, incluido el borde 6', async () => {
-    expect(activas((s) => s.capacidad === 6).length, 'precondición: hay una activa de capacidad 6').toBeGreaterThan(0);
-    expect(activas((s) => s.capacidad < 6).length, 'precondición: hay activas de menos de 6').toBeGreaterThan(0);
     const vistas = ok(await listar('?capacidadMin=6'));
-    expect(vistas).toEqual(activas((s) => s.capacidad >= 6));
+    expect(vistas).toEqual(['Sala Fitz Roy', 'Sala Llullaillaco', 'Sala Mercedario', 'Sala Ojos del Salado', 'Sala Tronador']);
+    expect(vistas).toEqual(esperadas((s) => s.capacidad >= 6));
   });
 
   test('FIL-03 · Equipamiento pizarra: muestra solo-pizarra y ambos; no solo-pantalla ni sin equipamiento', async () => {
-    const ambos = activas((s) => s.pizarra && s.pantalla);
-    const soloPantalla = activas((s) => !s.pizarra && s.pantalla);
-    const ninguno = activas((s) => !s.pizarra && !s.pantalla);
-    for (const [k, v] of Object.entries({ ambos, soloPantalla, ninguno })) {
-      expect(v.length, `precondición: hay salas activas "${k}"`).toBeGreaterThan(0);
-    }
     const vistas = ok(await listar('?equipamiento=pizarra'));
-    expect(vistas).toEqual(activas((s) => s.pizarra === 1));
-    for (const n of ambos) expect(vistas).toContain(n);
-    for (const n of [...soloPantalla, ...ninguno]) expect(vistas).not.toContain(n);
+    expect(vistas).toEqual(['Sala Aconcagua', 'Sala Cerro Torre', 'Sala Fitz Roy', 'Sala Mercedario']);
+    expect(vistas).toEqual(esperadas((s) => s.pizarra === 1));
   });
 
   test('FIL-04 · Filtros combinados (AND): capacidad ≥ 6 y pantalla (incluye las que tienen ambos)', async () => {
     const vistas = ok(await listar('?capacidadMin=6&equipamiento=pantalla'));
-    const esperadas = activas((s) => s.capacidad >= 6 && s.pantalla === 1);
-    expect(esperadas.length, 'precondición: alguna sala cumple ambos filtros').toBeGreaterThan(0);
-    expect(vistas).toEqual(esperadas);
-    // AND, no OR: más angosto que cada filtro por separado.
+    expect(vistas).toEqual(['Sala Llullaillaco', 'Sala Mercedario', 'Sala Tronador']);
+    expect(vistas).toEqual(esperadas((s) => s.capacidad >= 6 && s.pantalla === 1));
+    // AND, no OR: más angosto que cada filtro por separado (5 y 5).
     expect(vistas.length).toBeLessThan(ok(await listar('?capacidadMin=6')).length);
     expect(vistas.length).toBeLessThan(ok(await listar('?equipamiento=pantalla')).length);
   });
 
-  test('FIL-05 · Sin resultados: un filtro que ninguna activa cumple → lista vacía y estado vacío claro en la página', async () => {
-    const sinCoincidencias = Math.max(...salas.filter((s) => s.activa === 1).map((s) => s.capacidad)) + 1;
-    expect(ok(await listar(`?capacidadMin=${sinCoincidencias}`))).toEqual([]);
+  test('FIL-05 · Sin resultados: capacidad mínima 13 → lista vacía y el estado vacío exacto en la página', async () => {
+    expect(ok(await listar('?capacidadMin=13'))).toEqual([]);
 
     // La página real de salas, con su script, contra la API real.
-    const dom = await JSDOM.fromURL(`${app.base}/salas.html`, {
+    const dom = await JSDOM.fromURL(`${conApp().base}/salas.html`, {
       runScripts: 'dangerously',
       resources: 'usable',
       pretendToBeVisual: true,
@@ -88,17 +109,17 @@ describe('03-us-filtrar-salas', () => {
       return true;
     };
     const form = document.querySelector('form');
-    form.querySelector('[name="capacidadMin"]').value = String(sinCoincidencias);
+    form.querySelector('input[name="capacidadMin"]').value = '13';
     form.requestSubmit();
     const deadline = Date.now() + 5_000;
     let mensaje;
     while (!mensaje && Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 50));
       mensaje = [...document.querySelectorAll('body *')].find(
-        (el) => el.children.length === 0 && /sin salas que coincidan/i.test(el.textContent) && visible(el),
+        (el) => el.children.length === 0 && el.textContent.trim() === MSG.vacio && visible(el),
       );
     }
-    expect(mensaje, 'la página muestra un estado vacío visible ("Sin salas que coincidan…")').toBeTruthy();
+    expect(mensaje, `la página muestra visible, exacto: "${MSG.vacio}"`).toBeTruthy();
     expect([...document.querySelectorAll('li')].filter(visible)).toHaveLength(0);
     dom.window.close();
   });
@@ -106,13 +127,13 @@ describe('03-us-filtrar-salas', () => {
   test('FIL-06 · Invariante: equipamiento acepta solo "pizarra" o "pantalla"; "ninguno" no es un filtro', async () => {
     for (const valor of ['ninguno', 'ambos']) {
       const r = await listar(`?equipamiento=${valor}`);
-      expect(r.status, `equipamiento=${valor}`).toBeGreaterThanOrEqual(400);
-      expect(r.status, `equipamiento=${valor}`).toBeLessThan(500);
+      expect(r.status, `equipamiento=${valor}`).toBe(400);
+      expect(r.body.message, `equipamiento=${valor}: texto exacto`).toBe(MSG.equipamiento);
     }
   });
 
   test('FIL-07 · Invariante: filtrar no modifica datos (las salas quedan igual después de consultar)', async () => {
-    const antes = app.query('SELECT * FROM salas ORDER BY id');
+    const antes = conApp().query('SELECT * FROM salas ORDER BY id');
     for (const qs of ['', '?capacidadMin=6', '?equipamiento=pizarra', '?capacidadMin=6&equipamiento=pantalla', '?equipamiento=ninguno']) {
       await listar(qs);
     }

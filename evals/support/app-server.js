@@ -8,7 +8,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const ROOT = path.resolve(__dirname, '..', '..');
+// La app bajo prueba. Con el runner fijo del GT (run-eval.mjs) las evals corren desde una copia fija fuera del repo
+// y EVAL_APP_ROOT apunta a la raíz del repo de la app; con `npm run test:evals` es la raíz de este mismo repo.
+const ROOT = process.env.EVAL_APP_ROOT ? path.resolve(process.env.EVAL_APP_ROOT) : path.resolve(__dirname, '..', '..');
 
 const freePort = () =>
   new Promise((resolve, reject) => {
