@@ -1,0 +1,23 @@
+{
+  "name": "reservas-salas",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reservas de salas — base de las repeticiones del piloto (scaffold + vitest + evals + contrato, sin código de stories)",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "vitest run",
+    "test:app": "vitest run test/",
+    "test:evals": "vitest run evals/"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1",
+    "vitest": "^5.1.2"
+  }
+}
