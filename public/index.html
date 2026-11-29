@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Registro · Reservas de salas</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 26rem; margin: 3rem auto; padding: 0 1rem; color: #1a1a1a; }
+    label { display: block; margin-top: 1rem; font-weight: 600; }
+    input { display: block; width: 100%; box-sizing: border-box; padding: .5rem; margin-top: .25rem; font: inherit; }
+    button { margin-top: 1.5rem; padding: .6rem 1.2rem; font: inherit; }
+    .error { color: #b00020; }
+    .ok { color: #0a6b2d; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Crear cuenta</h1>
+    <form id="registro" novalidate>
+      <label for="email">Mail institucional</label>
+      <input id="email" name="email" type="email" autocomplete="email" required aria-describedby="email-error">
+      <p id="email-error" class="error" role="alert"></p>
+      <label for="password">Contraseña (8 a 128 caracteres)</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" required aria-describedby="password-error">
+      <p id="password-error" class="error" role="alert"></p>
+      <button type="submit">Registrarme</button>
+    </form>
+    <p id="status" class="ok" role="status"></p>
+  </main>
+  <script>
+    const form = document.getElementById('registro');
+    const status = document.getElementById('status');
+    const errors = { email: document.getElementById('email-error'), password: document.getElementById('password-error') };
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      errors.email.textContent = errors.password.textContent = status.textContent = '';
+      try {
+        const res = await fetch('/api/registro', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: form.email.value, password: form.password.value }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          status.textContent = 'Cuenta creada. ¡Ya podés iniciar sesión!';
+          form.reset();
+        } else if (errors[data.field]) {
+          errors[data.field].textContent = data.message;
+        } else {
+          status.textContent = data.message;
+        }
+      } catch {
+        status.textContent = 'No se pudo conectar. Intentá de nuevo.';
+      }
+    });
+  </script>
+</body>
+</html>
