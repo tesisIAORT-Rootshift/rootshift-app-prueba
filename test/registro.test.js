@@ -7,7 +7,7 @@ let server, base, db;
 
 before(async () => {
   db = openDb(':memory:');
-  server = createApp(db).listen(0);
+  server = createApp(db, { rateLimit: { max: 10_000 } }).listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -109,4 +109,109 @@ test('cuerpo inválido o con tipos incorrectos falla cerrado', async () => {
   assert.equal((await post({ email: 'x@facultad.example', password: 12345678 })).status, 400);
   assert.equal((await post({})).status, 400);
   assert.equal(count(), before);
+});
+
+test('contraseña de 129 caracteres se rechaza y no crea cuenta', async () => {
+  const before = count();
+  const res = await post({ email: 'larga@facultad.example', password: 'a'.repeat(129) });
+  assert.equal(res.status, 400);
+  const body = await res.json();
+  assert.match(body.message, /no puede superar/);
+  assert.equal(body.field, 'password');
+  assert.equal(count(), before);
+});
+
+test('contraseña de 128 caracteres se acepta', async () => {
+  const res = await post({ email: 'max@facultad.example', password: 'a'.repeat(128) });
+  assert.equal(res.status, 201);
+});
+
+test('el largo de la contraseña cuenta caracteres, no unidades UTF-16', async () => {
+  assert.equal((await post({ email: 'emoji8@facultad.example', password: '😀'.repeat(8) })).status, 201);
+  const before = count();
+  assert.equal((await post({ email: 'emoji7@facultad.example', password: '😀'.repeat(7) })).status, 400);
+  assert.equal(count(), before);
+});
+
+test('cuerpo de más de 10kb se rechaza y no crea cuenta', async () => {
+  const before = count();
+  const res = await post({ email: 'grande@facultad.example', password: 'a'.repeat(11 * 1024) });
+  assert.equal(res.status, 413);
+  assert.equal((await res.json()).field, null);
+  assert.equal(count(), before);
+});
+
+for (const [name, email] of [
+  ['local de más de 64', `${'a'.repeat(65)}@facultad.example`],
+  ['script', '<script>@facultad.example'],
+  ['coma', 'a,b@facultad.example'],
+  ['control', 'a\u0007b@facultad.example'],
+  ['total de más de 254', `${'a'.repeat(64)}@${'b'.repeat(200)}.facultad.example`],
+]) {
+  test(`mail con local part inválida rechazado: ${name}`, async () => {
+    const before = count();
+    const res = await post({ email, password: PW });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).field, 'email');
+    assert.equal(count(), before);
+  });
+}
+
+test('local part de 64 caracteres y símbolos permitidos se aceptan', async () => {
+  assert.equal((await post({ email: `${'a'.repeat(64)}@facultad.example`, password: PW })).status, 201);
+  assert.equal((await post({ email: 'a.b_c%d+e-f@facultad.example', password: PW })).status, 201);
+});
+
+test('errores de campo indican el campo; el duplicado indica email', async () => {
+  const pw = await (await post({ email: 'campo@facultad.example', password: '1' })).json();
+  assert.equal(pw.field, 'password');
+  const em = await (await post({ email: 'x@gmail.com', password: PW })).json();
+  assert.equal(em.field, 'email');
+  await post({ email: 'campo2@facultad.example', password: PW });
+  const dup = await (await post({ email: 'campo2@facultad.example', password: PW })).json();
+  assert.equal(dup.field, 'email');
+});
+
+test('el limitador responde 429 en español tras superar el máximo por IP', async () => {
+  const limited = createApp(openDb(':memory:'), { rateLimit: { max: 2, windowMs: 60_000 } }).listen(0);
+  await new Promise((r) => limited.once('listening', r));
+  try {
+    const url = `http://127.0.0.1:${limited.address().port}/api/registro`;
+    const send = () =>
+      fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'x@gmail.com', password: PW }),
+      });
+    assert.equal((await send()).status, 400);
+    assert.equal((await send()).status, 400);
+    const res = await send();
+    assert.equal(res.status, 429);
+    assert.ok(Number(res.headers.get('retry-after')) > 0);
+    const body = await res.json();
+    assert.equal(body.field, null);
+    assert.match(body.message, /Demasiados intentos/);
+  } finally {
+    limited.close();
+  }
+});
+
+test('error inesperado devuelve JSON genérico sin campo de mail', async () => {
+  const broken = { prepare: () => ({ run() { throw new Error('boom secret'); } }) };
+  const s = createApp(broken, { rateLimit: { max: 10_000 } }).listen(0);
+  await new Promise((r) => s.once('listening', r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${s.address().port}/api/registro`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'ok@facultad.example', password: PW }),
+    });
+    assert.equal(res.status, 500);
+    const body = await res.json();
+    assert.equal(body.error, 'server_error');
+    assert.equal(body.field, null);
+    assert.ok(!JSON.stringify(body).includes('boom'));
+  } finally {
+    s.close();
+  }
 });

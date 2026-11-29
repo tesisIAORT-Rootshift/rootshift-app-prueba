@@ -19,7 +19,8 @@ Los tests levantan la API real con una base en memoria.
 `POST /api/registro` con `{ "email", "password" }`:
 
 - 201 `{ id, email, role: "estudiante" }`
-- 400 mail fuera del dominio exacto `@facultad.example` o contraseña de menos de 8 caracteres
+- 400 mail fuera del dominio exacto `@facultad.example` o contraseña fuera de 8 a 128 caracteres
 - 409 mail ya registrado (sin distinguir mayúsculas)
+- 429 más de 20 intentos por minuto desde la misma IP
 
-Todas las respuestas de error son `{ error, message }` con el mensaje en español. El rol siempre es estudiante.
+Todas las respuestas de error son `{ error, field, message }` con el mensaje en español; `field` es `email`, `password` o `null` si el error no es de un campo. El rol siempre es estudiante.

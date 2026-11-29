@@ -12,23 +12,28 @@ const MSG = {
   duplicate: 'Ese mail ya está registrado.',
 };
 
-// Returns the normalized (lowercase) email, or an error object.
+const MAX_EMAIL = 254;
+const LOCAL_PART = /^[A-Za-z0-9._%+-]{1,64}$/;
+
+// Validators return { ok: true, value } or { ok: false, error, field, message }.
+const fail = (error, field, message) => ({ ok: false, error, field, message });
+
 function validateEmail(raw) {
-  if (typeof raw !== 'string' || raw === '') return { error: 'email_required', message: MSG.emailRequired };
+  if (typeof raw !== 'string' || raw === '') return fail('email_required', 'email', MSG.emailRequired);
   const email = raw.toLowerCase();
-  // Exactly one "@", non-empty local part without whitespace, and the exact domain.
   const parts = email.split('@');
-  const ok =
-    parts.length === 2 && parts[0].length > 0 && !/\s/.test(email) && parts[1] === ALLOWED_DOMAIN;
-  return ok ? { email } : { error: 'email_domain', message: MSG.domain };
+  // Exactly one "@", a plain local part (no whitespace/control chars) and the exact domain.
+  const valid =
+    email.length <= MAX_EMAIL && parts.length === 2 && LOCAL_PART.test(parts[0]) && parts[1] === ALLOWED_DOMAIN;
+  return valid ? { ok: true, value: email } : fail('email_domain', 'email', MSG.domain);
 }
 
 function validatePassword(raw) {
-  if (typeof raw !== 'string' || raw === '') return { error: 'password_required', message: MSG.passwordRequired };
+  if (typeof raw !== 'string' || raw === '') return fail('password_required', 'password', MSG.passwordRequired);
   const length = [...raw].length;
-  if (length < MIN_PASSWORD) return { error: 'password_short', message: MSG.passwordShort };
-  if (length > MAX_PASSWORD) return { error: 'password_long', message: MSG.passwordLong };
-  return {};
+  if (length < MIN_PASSWORD) return fail('password_short', 'password', MSG.passwordShort);
+  if (length > MAX_PASSWORD) return fail('password_long', 'password', MSG.passwordLong);
+  return { ok: true, value: raw };
 }
 
 module.exports = { validateEmail, validatePassword, MSG };

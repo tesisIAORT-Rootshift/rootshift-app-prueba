@@ -42,12 +42,10 @@ form.addEventListener('submit', async (ev) => {
       status.className = 'alert ok';
       status.textContent = `Cuenta creada para ${data.email}.`;
       form.reset();
-    } else if (String(data.error).startsWith('password')) {
-      show('password', data.message);
-    } else if (data.message) {
-      show('email', data.message);
+    } else if (data.field && fields[data.field]) {
+      show(data.field, data.message);
     } else {
-      status.textContent = 'No pudimos crear la cuenta. Intentá de nuevo.';
+      status.textContent = data.message || 'No pudimos crear la cuenta. Intentá de nuevo.';
     }
   } catch {
     status.textContent = 'No pudimos conectar con el servidor. Intentá de nuevo.';
