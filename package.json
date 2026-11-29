@@ -4,12 +4,20 @@
   "private": true,
   "description": "Reservas de salas - registro con mail institucional",
   "type": "commonjs",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test test/*.test.js"
+    "test": "vitest run",
+    "test:app": "vitest run test/",
+    "test:evals": "vitest run evals/"
   },
   "dependencies": {
     "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1",
+    "vitest": "^5.1.2"
   }
 }

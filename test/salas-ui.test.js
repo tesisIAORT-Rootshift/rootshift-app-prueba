@@ -1,8 +1,8 @@
-const { test } = require('node:test');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const assert = require('node:assert/strict');
+import { test } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
 
 const SRC = fs.readFileSync(path.join(__dirname, '../public/salas.js'), 'utf8');
 

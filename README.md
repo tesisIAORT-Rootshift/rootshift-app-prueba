@@ -10,9 +10,12 @@ Abre http://localhost:3000. La base queda en `data/app.sqlite` (variable `DB_FIL
 
 ## Test
 
-    npm test
+    npm test            # todo con vitest: tests de la app + evals
+    npm run test:app    # solo test/ (tests de la app; API real con base en memoria)
+    npm run test:evals  # solo evals/ (evals de aceptación del Ground Truth, 06-eval-suite)
 
-Los tests levantan la API real con una base en memoria.
+Las evals (`evals/*.eval.test.js`) son caja negra: levantan `node src/server.js` en un puerto libre con una base
+SQLite temporal y le hablan por HTTP. Cada prueba lleva el id del criterio que verifica (`REG-01`, `FIL-03`, …).
 
 ## API
 

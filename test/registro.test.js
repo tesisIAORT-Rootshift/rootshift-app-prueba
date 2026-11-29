@@ -1,7 +1,8 @@
-const { test, before, after } = require('node:test');
-const assert = require('node:assert/strict');
-const { openDb } = require('../src/db');
-const { createApp } = require('../src/app');
+import { test, beforeAll as before, afterAll as after } from 'vitest';
+import assert from 'node:assert/strict';
+import { openDb } from '../src/db.js';
+import { createApp } from '../src/app.js';
+import { rateLimit, DEFAULTS } from '../src/rate-limit.js';
 
 let server, base, db;
 
@@ -259,7 +260,6 @@ function hit(mw, ip) {
 }
 
 test('limitador: por defecto 20 intentos por 60 s', () => {
-  const { rateLimit, DEFAULTS } = require('../src/rate-limit');
   assert.deepEqual(DEFAULTS, { max: 20, windowMs: 60_000 });
   const mw = rateLimit();
   for (let i = 0; i < 20; i++) assert.ok(hit(mw, '1.1.1.1').nexted);
@@ -269,7 +269,6 @@ test('limitador: por defecto 20 intentos por 60 s', () => {
 });
 
 test('limitador: IPs distintas no comparten cupo', () => {
-  const { rateLimit } = require('../src/rate-limit');
   const mw = rateLimit({ max: 1, windowMs: 60_000 });
   assert.ok(hit(mw, '1.1.1.1').nexted);
   assert.equal(hit(mw, '1.1.1.1').status, 429);
@@ -277,7 +276,6 @@ test('limitador: IPs distintas no comparten cupo', () => {
 });
 
 test('limitador: pasada la ventana vuelve a aceptar', async () => {
-  const { rateLimit } = require('../src/rate-limit');
   const mw = rateLimit({ max: 1, windowMs: 50 });
   assert.ok(hit(mw, '1.1.1.1').nexted);
   const blocked = hit(mw, '1.1.1.1');

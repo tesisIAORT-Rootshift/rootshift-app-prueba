@@ -1,11 +1,11 @@
-const { test, before, after } = require('node:test');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const assert = require('node:assert/strict');
-const { openDb } = require('../src/db');
-const { createApp } = require('../src/app');
-const { listActive } = require('../src/salas');
+import { test, beforeAll as before, afterAll as after } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { openDb } from '../src/db.js';
+import { createApp } from '../src/app.js';
+import { listActive } from '../src/salas.js';
 
 let server, base, db;
 
