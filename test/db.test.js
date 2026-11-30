@@ -4,12 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-const { openDb } = createRequire(import.meta.url)('../src/db.js');
+const { openDb, SEED } = createRequire(import.meta.url)('../src/db.js');
 
-test('seed loads 11 rooms once', () => {
+test('seed loads every room once', () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'db-')), 'a.sqlite');
   openDb(file).close();
   const db = openDb(file);
-  expect(db.prepare('SELECT COUNT(*) n FROM salas').get().n).toBe(11);
+  expect(db.prepare('SELECT COUNT(*) n FROM salas').get().n).toBe(SEED.length);
   db.close();
 });

@@ -2,6 +2,7 @@ const path = require('node:path');
 const express = require('express');
 
 const MSG_EQUIPAMIENTO = 'El equipamiento debe ser "pizarra" o "pantalla".';
+const EQUIPAMIENTO = ['pizarra', 'pantalla']; // also the only interpolable column names
 const MSG_CAPACIDAD = 'La capacidad mínima debe ser un número entero, 0 o mayor.';
 
 function createApp(db) {
@@ -15,7 +16,7 @@ function createApp(db) {
     if (cap === null || (cap !== '' && !/^\d{1,3}$/.test(cap))) {
       return res.status(400).json({ error: 'capacidad_invalida', field: 'capacidadMin', message: MSG_CAPACIDAD });
     }
-    if (eq === null || (eq !== '' && eq !== 'pizarra' && eq !== 'pantalla')) {
+    if (eq === null || (eq !== '' && !EQUIPAMIENTO.includes(eq))) {
       return res.status(400).json({ error: 'equipamiento_invalido', field: 'equipamiento', message: MSG_EQUIPAMIENTO });
     }
     let sql = 'SELECT id, nombre, capacidad, pizarra, pantalla FROM salas WHERE activa = 1';
