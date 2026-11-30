@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Salas disponibles</title>
+</head>
+<body>
+  <main>
+    <h1>Salas disponibles</h1>
+    <form id="filtros">
+      <label for="capacidadMin">Capacidad mínima</label>
+      <input id="capacidadMin" name="capacidadMin" type="number" inputmode="numeric" min="0" max="999" step="1">
+      <label for="equipamiento">Equipamiento</label>
+      <select id="equipamiento" name="equipamiento">
+        <option value="">Cualquiera</option>
+        <option value="pizarra">Pizarra</option>
+        <option value="pantalla">Pantalla</option>
+      </select>
+      <button type="submit">Filtrar</button>
+    </form>
+    <p id="summary" role="status"></p>
+    <p id="error" role="alert" hidden></p>
+    <p id="empty" hidden>Sin salas que coincidan con los filtros elegidos.</p>
+    <ul id="results"></ul>
+  </main>
+  <script src="salas.js"></script>
+</body>
+</html>
