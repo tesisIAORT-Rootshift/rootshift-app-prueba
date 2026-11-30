@@ -3,6 +3,9 @@ const express = require('express');
 const MSG_CAPACIDAD = 'La capacidad mínima debe ser un número entero, 0 o mayor.';
 const MSG_EQUIPAMIENTO = 'El equipamiento debe ser "pizarra" o "pantalla".';
 
+// Lista cerrada: valida el filtro y fija el nombre de columna (nunca entrada libre en el SQL).
+const EQUIPAMIENTO = { pizarra: 'pizarra', pantalla: 'pantalla' };
+
 function salasRouter(db) {
   const router = express.Router();
 
@@ -19,10 +22,10 @@ function salasRouter(db) {
       params.push(Number(capacidadMin));
     }
     if (equipamiento !== undefined && equipamiento !== '') {
-      if (equipamiento !== 'pizarra' && equipamiento !== 'pantalla') {
+      if (typeof equipamiento !== 'string' || !Object.hasOwn(EQUIPAMIENTO, equipamiento)) {
         return res.status(400).json({ error: 'equipamiento_invalido', field: 'equipamiento', message: MSG_EQUIPAMIENTO });
       }
-      where.push(`${equipamiento} = 1`); // valor validado arriba: nombre de columna, no entrada libre
+      where.push(`${EQUIPAMIENTO[equipamiento]} = 1`);
     }
 
     const rows = db
