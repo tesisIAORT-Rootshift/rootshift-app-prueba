@@ -4,8 +4,11 @@
 // Caja negra: la app real (`node src/server.js`) con sus datos iniciales y una base nueva, solo por HTTP (y jsdom en FIL-05).
 // Contrato, datos iniciales y textos exactos: "Reference shapes" de 03-us-filtrar-salas. Las listas esperadas salen
 // de esos datos iniciales fijos; los mensajes se comparan con igualdad estricta.
+// v2 (con 03-us-login-logout): `/salas.html` es una página protegida, así que FIL-05 primero registra un estudiante
+// (POST /api/registro), inicia sesión (POST /api/login) y abre la página con su cookie `sid`. `/api/salas` es pública por
+// diseño (contrato de 03-us-login-logout) y el resto de las pruebas no cambia.
 import { describe, test, expect, beforeAll, afterAll } from 'vitest';
-import { JSDOM } from 'jsdom';
+import { JSDOM, CookieJar } from 'jsdom';
 import { startApp } from './support/app-server.js';
 
 // Datos iniciales fijos (03-us-filtrar-salas › Reference shapes › Datos iniciales): nombre, capacidad, pizarra, pantalla, activa.
@@ -93,13 +96,33 @@ describe('03-us-filtrar-salas', () => {
   test('FIL-05 · Sin resultados: capacidad mínima 13 → lista vacía y el estado vacío exacto en la página', async () => {
     expect(ok(await listar('?capacidadMin=13'))).toEqual([]);
 
-    // La página real de salas, con su script, contra la API real.
-    const dom = await JSDOM.fromURL(`${conApp().base}/salas.html`, {
+    // Sesión de estudiante (03-us-login-logout): /salas.html es la home del estudiante y está protegida.
+    const est = { email: 'fil05@facultad.example', password: 'clave-fil-05' };
+    const reg = await fetch(`${conApp().base}/api/registro`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(est) });
+    expect(reg.status, 'precondición: registrar un estudiante (03-us-registro)').toBe(201);
+    const ses = await fetch(`${app.base}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(est), redirect: 'manual' });
+    expect(ses.status, 'precondición: iniciar sesión como estudiante (03-us-login-logout)').toBe(200);
+    const sid = (ses.headers.getSetCookie().find((c) => /^sid=[^;]+/.test(c)) || '').split(';')[0];
+    expect(sid, 'precondición: el login devuelve la cookie sid').toBeTruthy();
+    const cookieJar = new CookieJar();
+    cookieJar.setCookieSync(`${sid}; Path=/`, app.base);
+
+    // La página real de salas, con su script, contra la API real, como la ve un estudiante con sesión.
+    const dom = await JSDOM.fromURL(`${app.base}/salas.html`, {
+      cookieJar,
       runScripts: 'dangerously',
       resources: 'usable',
       pretendToBeVisual: true,
-      beforeParse(window) { window.fetch = (url, opts) => fetch(new URL(String(url), app.base), opts); },
+      // El fetch de la página va a la app real y lleva la cookie, como haría el navegador (mismo origen).
+      beforeParse(window) {
+        window.fetch = (url, opts = {}) => {
+          const headers = new Headers(opts.headers);
+          headers.set('Cookie', sid);
+          return fetch(new URL(String(url), app.base), { ...opts, headers });
+        };
+      },
     });
+    expect(dom.window.location.pathname, 'con sesión de estudiante /salas.html no redirige').toBe('/salas.html');
     const { document } = dom.window;
     await new Promise((r) => (document.readyState === 'complete' ? r() : dom.window.addEventListener('load', r)));
     const visible = (el) => {
