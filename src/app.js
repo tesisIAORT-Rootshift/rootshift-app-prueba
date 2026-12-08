@@ -24,6 +24,7 @@ function createApp(db, { rateLimit: limits } = {}) {
 
   app.use('/api/registro', rateLimit(limits));
   app.use(express.json({ limit: '10kb' }));
+  require('./clock').mount(app); // reloj simulable (base 2, commit B): PUT /api/test/clock solo con APP_NOW
   app.use((req, res, next) => {
     req.user = sessions.userFor(req);
     next();
