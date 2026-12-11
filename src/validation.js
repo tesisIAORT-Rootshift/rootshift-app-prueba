@@ -10,6 +10,9 @@ const MSG = {
   passwordShort: `La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`,
   passwordLong: `La contraseña no puede superar los ${MAX_PASSWORD} caracteres.`,
   duplicate: 'Ese mail ya está registrado.',
+  invalidCredentials: 'Mail o contraseña incorrectos.',
+  unauthenticated: 'Iniciá sesión para continuar.',
+  forbidden: 'No tenés permiso para ver esta página.',
 };
 
 const LOCAL_PART = /^[A-Za-z0-9._%+-]{1,64}$/;

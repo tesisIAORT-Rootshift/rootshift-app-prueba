@@ -1,9 +1,11 @@
 const path = require('node:path');
 const express = require('express');
 const { validateEmail, validatePassword, MSG } = require('./validation');
-const { hashPassword } = require('./password');
+const { hashPassword, verifyPassword } = require('./password');
 const { rateLimit } = require('./rate-limit');
-const { DEFAULT_ROLE } = require('./roles');
+const { DEFAULT_ROLE, ROLES } = require('./roles');
+const { createSessions } = require('./sessions');
+const { pageGate } = require('./pages');
 const { parseFilters, listActive } = require('./salas');
 
 // SQLITE_CONSTRAINT_UNIQUE, raised by the unique index on users.email.
@@ -15,8 +17,18 @@ function createApp(db, { rateLimit: limits } = {}) {
   const app = express();
   const insert = db.prepare('INSERT INTO users (email, password_hash, role) VALUES (?, ?, ?)');
 
+  const sessions = createSessions(db);
+  const findUser = db.prepare('SELECT id, email, password_hash, role FROM users WHERE email = ?');
+  // Verified against when the mail is unknown, so both failures cost the same.
+  const dummyHash = hashPassword('no-such-user');
+
   app.use('/api/registro', rateLimit(limits));
   app.use(express.json({ limit: '10kb' }));
+  app.use((req, res, next) => {
+    req.user = sessions.userFor(req);
+    next();
+  });
+  app.use(pageGate());
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
   app.post('/api/registro', async (req, res) => {
@@ -37,6 +49,37 @@ function createApp(db, { rateLimit: limits } = {}) {
       }
       throw err;
     }
+  });
+
+  app.post('/api/login', async (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const { email, password } = body;
+    if (typeof email !== 'string' || email === '') {
+      return res.status(400).json({ error: 'email_required', field: 'email', message: MSG.emailRequired });
+    }
+    if (typeof password !== 'string' || password === '') {
+      return res.status(400).json({ error: 'password_required', field: 'password', message: MSG.passwordRequired });
+    }
+    const user = findUser.get(email.toLowerCase());
+    const ok = await verifyPassword(password, user ? user.password_hash : await dummyHash);
+    if (!user || !ok) {
+      return res.status(401).json({ error: 'invalid_credentials', field: null, message: MSG.invalidCredentials });
+    }
+    sessions.open(res, user.id);
+    const home = user.role === ROLES.ADMIN ? '/admin.html' : '/salas.html';
+    return res.json({ id: user.id, email: user.email, role: user.role, home });
+  });
+
+  app.post('/api/logout', (req, res) => {
+    sessions.close(req, res);
+    res.status(204).end();
+  });
+
+  app.get('/api/me', (req, res) => {
+    if (!req.user) {
+      return res.status(401).json({ error: 'unauthenticated', field: null, message: MSG.unauthenticated });
+    }
+    return res.json({ id: req.user.id, email: req.user.email, role: req.user.role });
   });
 
   app.get('/api/salas', (req, res) => {

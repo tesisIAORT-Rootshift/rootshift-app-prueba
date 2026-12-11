@@ -1,4 +1,4 @@
-const { scrypt, randomBytes } = require('node:crypto');
+const { scrypt, randomBytes, timingSafeEqual } = require('node:crypto');
 const { promisify } = require('node:util');
 
 const scryptAsync = promisify(scrypt);
@@ -10,4 +10,15 @@ async function hashPassword(password) {
   return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
 }
 
-module.exports = { hashPassword };
+// Checks a password against a stored `scrypt$<salt>$<hash>`; any malformed value is a mismatch.
+async function verifyPassword(password, stored) {
+  const parts = typeof stored === 'string' ? stored.split('$') : [];
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const salt = Buffer.from(parts[1], 'hex');
+  const expected = Buffer.from(parts[2], 'hex');
+  if (salt.length === 0 || expected.length === 0) return false;
+  const actual = await scryptAsync(password, salt, expected.length);
+  return timingSafeEqual(actual, expected);
+}
+
+module.exports = { hashPassword, verifyPassword };
