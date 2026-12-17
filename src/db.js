@@ -50,6 +50,26 @@ function openDb(file) {
       pantalla INTEGER NOT NULL DEFAULT 0 CHECK (pantalla IN (0, 1)),
       activa INTEGER NOT NULL DEFAULT 1 CHECK (activa IN (0, 1))
     );
+    CREATE TABLE IF NOT EXISTS reservas (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sala_id INTEGER NOT NULL REFERENCES salas (id),
+      user_id INTEGER NOT NULL REFERENCES users (id),
+      fecha TEXT NOT NULL,
+      inicio INTEGER NOT NULL,
+      fin INTEGER NOT NULL CHECK (fin > inicio),
+      estado TEXT NOT NULL DEFAULT 'activa'
+    );
+    CREATE INDEX IF NOT EXISTS reservas_sala_fecha ON reservas (sala_id, fecha);
+    CREATE INDEX IF NOT EXISTS reservas_user ON reservas (user_id);
+    CREATE TRIGGER IF NOT EXISTS reservas_sin_superposicion BEFORE INSERT ON reservas
+    WHEN EXISTS (
+      SELECT 1 FROM reservas r
+      WHERE r.sala_id = NEW.sala_id AND r.fecha = NEW.fecha AND r.estado = 'activa'
+        AND r.inicio < NEW.fin AND NEW.inicio < r.fin
+    )
+    BEGIN
+      SELECT RAISE(ABORT, 'franja_ocupada');
+    END;
   `);
   seedSalas(db);
   return db;

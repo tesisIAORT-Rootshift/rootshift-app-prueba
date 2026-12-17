@@ -6,6 +6,8 @@ const { rateLimit } = require('./rate-limit');
 const { DEFAULT_ROLE, ROLES } = require('./roles');
 const { createSessions } = require('./sessions');
 const { pageGate } = require('./pages');
+const { now } = require('./clock');
+const reservas = require('./reservas');
 const { parseFilters, listActive } = require('./salas');
 
 // SQLITE_CONSTRAINT_UNIQUE, raised by the unique index on users.email.
@@ -87,6 +89,35 @@ function createApp(db, { rateLimit: limits } = {}) {
     const f = parseFilters(req.query);
     if (!f.ok) return res.status(400).json({ error: f.error, field: f.field, message: f.message });
     return res.json({ salas: listActive(db, f.value) });
+  });
+
+  const requireUser = (req, res) => {
+    if (req.user) return true;
+    res.status(401).json({ error: 'unauthenticated', field: null, message: MSG.unauthenticated });
+    return false;
+  };
+
+  app.post('/api/reservas', (req, res) => {
+    if (!requireUser(req, res)) return;
+    if (req.user.role !== ROLES.STUDENT) {
+      return res.status(403).json({ error: 'forbidden', field: null, message: 'Solo los estudiantes pueden reservar.' });
+    }
+    const p = reservas.parseBody(req.body);
+    if (!p.ok) return res.status(p.status).json({ error: p.error, field: p.field, message: p.message });
+    const sala = db.prepare('SELECT id FROM salas WHERE id = ? AND activa = 1').get(p.value.salaId);
+    if (!sala) return res.status(404).json({ error: 'sala_not_found', field: 'salaId', message: reservas.MSG.sala });
+    const nowMs = now().getTime();
+    const t = reservas.checkTime(p.value, nowMs);
+    const r = t || reservas.createReserva(db, req.user.id, p.value, nowMs);
+    if (!r.ok) return res.status(r.status).json({ error: r.error, field: r.field, message: r.message });
+    return res.status(201).json(r.value);
+  });
+
+  app.get('/api/disponibilidad', (req, res) => {
+    if (!requireUser(req, res)) return;
+    const d = reservas.disponibilidad(db, req.query.fecha);
+    if (!d.ok) return res.status(400).json({ error: d.error, field: d.field, message: d.message });
+    return res.json(d.value);
   });
 
   // JSON errors (malformed body, oversize, unexpected) fail closed with no account created.
