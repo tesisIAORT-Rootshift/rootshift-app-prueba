@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reservar una sala - Reservas de salas</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #1a1a1a; }
+    main { max-width: 44rem; margin: 2rem auto; padding: 1.5rem; background: #fff; border-radius: 8px; }
+    h1 { font-size: 1.5rem; margin-top: 0; }
+    form { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; }
+    label { display: block; font-weight: 600; }
+    input, select { display: block; box-sizing: border-box; padding: .6rem; margin-top: .25rem; font-size: 1rem; border: 1px solid #555; border-radius: 4px; min-width: 9rem; background: #fff; color: inherit; }
+    button { padding: .7rem 1.2rem; font-size: 1rem; background: #0b57d0; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }
+    :focus-visible { outline: 3px solid #ffb300; outline-offset: 2px; }
+    .error { color: #a30000; margin: .5rem 0 0; }
+    .ok { color: #0a5c1f; margin: .5rem 0 0; }
+    #salas { list-style: none; padding: 0; margin: 1.5rem 0 0; }
+    #salas li { border: 1px solid #c4c7cc; border-radius: 6px; padding: .75rem 1rem; margin-top: .5rem; }
+    #salas h2 { font-size: 1.05rem; margin: 0 0 .25rem; }
+    #salas p { margin: 0; color: #333; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Reservar una sala</h1>
+    <form id="dia-form" novalidate>
+      <div>
+        <label for="fecha">Día</label>
+        <input id="fecha" name="fecha" type="date" required>
+      </div>
+      <button type="submit">Ver disponibilidad</button>
+    </form>
+    <p id="resumen" role="status" aria-live="polite"></p>
+    <ul id="salas" aria-label="Disponibilidad por sala"></ul>
+    <h2>Reservar</h2>
+    <form id="reserva-form" novalidate>
+      <div>
+        <label for="sala">Sala</label>
+        <select id="sala" name="sala" required></select>
+      </div>
+      <div>
+        <label for="inicio">Hora de inicio</label>
+        <input id="inicio" name="inicio" type="time" step="1800" required>
+      </div>
+      <div>
+        <label for="fin">Hora de fin</label>
+        <input id="fin" name="fin" type="time" step="1800" required>
+      </div>
+      <button type="submit">Reservar</button>
+    </form>
+    <p id="mensaje" role="alert"></p>
+  </main>
+  <script src="reservar.js"></script>
+</body>
+</html>
