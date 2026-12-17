@@ -61,6 +61,7 @@ function openDb(file) {
     );
     CREATE INDEX IF NOT EXISTS reservas_sala_fecha ON reservas (sala_id, fecha);
     CREATE INDEX IF NOT EXISTS reservas_user ON reservas (user_id);
+    -- Same overlap condition as overlapSala in src/reservas.js; keep the two in step.
     CREATE TRIGGER IF NOT EXISTS reservas_sin_superposicion BEFORE INSERT ON reservas
     WHEN EXISTS (
       SELECT 1 FROM reservas r
